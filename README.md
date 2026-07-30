@@ -697,6 +697,22 @@ support are in [Caveats](#caveats-stated-up-front) above.
   community comments, display names), which is what makes the tool-result
   injection test meaningful; the lookups themselves are fake.
 
+## Sibling project
+
+[**model-abuse-hunt**](https://github.com/abognar-git/model-abuse-hunt) is the
+same problem inverted. Here the adversary's text is an *attack* on the model —
+telemetry written to talk a SOC pipeline out of a verdict. There it is the
+*evidence*: platform telemetry from accounts misusing an AI provider's models,
+where the hard part is that a threat actor and a penetration tester ask the same
+question word for word, and enforcing wrongly means banning a real person.
+
+Different data, different threat model, ~250 lines of shared code. They
+nonetheless converged on four conclusions independently — including the same
+corroboration bug in two different costumes, and a sharp result about which input
+channel actually decides your security boundary.
+
+→ [**What two independent projects agreed on**](docs/CONVERGENCE.md)
+
 ## License
 
 MIT

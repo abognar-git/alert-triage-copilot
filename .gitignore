@@ -1,0 +1,7 @@
+__pycache__/
+data/verdicts.jsonl
+data/review_log.jsonl
+data/incidents.jsonl
+data/eval_report.md
+data/report.html
+.env

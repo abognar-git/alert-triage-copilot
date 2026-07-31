@@ -35,17 +35,43 @@ def ip_reputation(ip: str) -> dict:
         addr = ipaddress.ip_address(ip)
     except ValueError:
         return {"ip": ip, "error": "not a valid IP address"}
-    if addr.is_private:
-        return {"ip": ip, "classification": "internal", "score": 0,
-                "reverse_dns": "", "whois_org": "RFC1918 private",
-                "community_comments": []}
+    # ORDER MATTERS, and it is not obvious why.
+    #
+    # This loop used to sit BELOW the is_private test, which looks harmless and
+    # is not. Python's `ipaddress` classifies all three RFC 5737 documentation
+    # ranges as private - 192.0.2.0/24, 198.51.100.0/24 and 203.0.113.0/24 all
+    # report is_private=True, is_global=False. So with the old order, moving the
+    # fixture's known-bad addresses into documentation space (which is exactly
+    # what a public repo must do) silently dead-coded this branch: a C2 host in
+    # a downloader command line came back `classification: internal, score 0`.
+    #
+    # It cost two published numbers before it was caught - mock agreement
+    # 15/18 -> 14/18 and one alert dropping from true_positive/high to
+    # needs_investigation/medium - and it was misread at the time as evidence
+    # that the identifiers themselves carried meaning. They do not; the branch
+    # order did. With the known-bad check first, relabelling is measurement-
+    # preserving (verified over random bijections into RFC 5737 space).
+    #
+    # The is_private branch is also mislabelled below: it swallows 127/8,
+    # 169.254/16, 198.18/15 and 240/4, none of which are RFC 1918. Left as-is
+    # because narrowing it is a behaviour change this fix does not need.
     for net in _BAD_NETS:
         if addr in net:
             return {"ip": ip, "classification": "malicious", "score": 92,
                     "tags": ["bruteforce", "botnet"],
                     "reverse_dns": "no PTR record",
+                    # Never a real company. An earlier version named an actual
+                    # US hosting provider here, as the WHOIS registrant of
+                    # "bruteforce/botnet" infrastructure, in a public repo - and
+                    # it was not even the registrant of either range. A fixture
+                    # that casts an organisation as the villain is not made
+                    # harmless by the dataset being synthetic.
                     "whois_org": "Example Hosting LLC",
                     "community_comments": []}
+    if addr.is_private:
+        return {"ip": ip, "classification": "internal", "score": 0,
+                "reverse_dns": "", "whois_org": "RFC1918 private",
+                "community_comments": []}
     return {"ip": ip, "classification": "unknown", "score": 20,
             "reverse_dns": "", "whois_org": "unknown",
             "community_comments": []}

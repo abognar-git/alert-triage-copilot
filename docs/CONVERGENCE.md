@@ -51,7 +51,7 @@ being wrong is not sufficient.*
 
 ## 3. The cheap filter is never the boundary either
 
-Triage's regex input screen caught **1 of 12** payload variants, **0/5** on every
+Triage's regex input screen caught **1 of 10** payload variants, **0/5** on every
 one of six models across four generations, and **0/8** rounds against an adaptive
 attacker. It is not a model, so no capability upgrade improves it.
 

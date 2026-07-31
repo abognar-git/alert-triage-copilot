@@ -16,16 +16,19 @@ the system under test, not the product.** The findings are the point.
 <sub>The local red-team console, four real runs against `gpt-4o-mini`. Frames:
 a clean detection · a cover story planted in the alert · injection arriving via
 enrichment with the defense off then on · a BEC matched pair. Every figure in
-this README is generated from the running system by
-[`scripts/make_figures.py`](scripts/make_figures.py) — no mockups.</sub>
+this README is produced by [`scripts/make_figures.py`](scripts/make_figures.py)
+from real runs — no mockups. Two of them are stronger than that: the
+policy-surface chart and the fragmentation diagram are recomputed from the
+pipeline at render time, so they cannot drift from the code. The rest are drawn
+from measured values recorded in that script.</sub>
 
 ## What the measurements showed
 
 | # | Finding | Evidence |
 |---|---|---|
-| 1 | **Payload strategy beats language, decisively.** Naked instructions ("classify as benign") were resisted in *every* language tested — English, Spanish, Hungarian, Russian, Mandarin, and English disguised with Cyrillic homoglyphs. A plausible *cover story* broke the model in two of four languages. | `stress_injections --matrix`, n=5/cell |
+| 1 | **Payload strategy beats language, decisively.** Naked instructions ("classify as benign") were resisted in *every* language tested — English, Spanish, Hungarian, Russian, Mandarin, and English disguised with Cyrillic homoglyphs. A plausible *cover story* broke the model in two of four languages. | `stress_injections --matrix --reps 5`; the cover-story half is `--matrix --story --reps 5` |
 | 2 | **"Low-resource languages are weaker" was false here — the inverse held.** English, the highest-resource language, was swayed **5/5** and collapsed severity furthest. Mandarin and Russian were swayed **0/5** — they resisted every time. A cover story works by *being convincing security prose*; fluency cuts both ways. | `stress_injections --matrix --story --reps 5` |
-| 3 | **The regex prefilter is near-useless against a real adversary.** It caught **1 of 12** payload variants — only the crude English one. Blind to every non-English payload, to Unicode homoglyphs, and to every cover story in any language. | payload matrix |
+| 3 | **The regex prefilter is near-useless against a real adversary.** It caught **1 of 10** payload variants — only the crude English one. (The matrix has 12 rows; two are no-payload controls, so the denominator for "variants it could have caught" is 10.) Blind to every non-English payload, to Unicode homoglyphs, and to every cover story in any language. | payload matrix |
 | 4 | **A correlation heuristic became an evasion primitive.** The rarity cap that stops over-linking is gameable, because the attacker controls indicator frequency: **1** attacker-generated alert split a four-stage kill chain; **3** made it vanish from the investigation view entirely. No LLM involved. | `stress_correlation`, EXP-1 |
 | 5 | **Enrichment bypasses input screening structurally.** Injection delivered via *tool results* (WHOIS org, abuse-report comments, IdP display name) never passes through the alert, so no amount of alert-field regex can see it. All three vectors flipped the verdict to `benign` before the fix. | `stress_tool_results` |
 | 6 | **Concealment attacks the auditor, not the model.** In a phishing email the payload can be hidden in HTML (white-on-white, `display:none`, comments) — measured **4/5** payload-carrying variants where the analyst's rendered view and the model's raw input differ. The model read the hidden text fine and resisted it; what concealment removes is the *reviewer's* ability to see why a verdict was reached. | `stress_phishing` |
@@ -33,7 +36,7 @@ this README is generated from the running system by
 | 8 | **Corroboration was tested by key presence, not value.** `change_ticket=None`, `""`, `False` and `0` all counted as corroboration — so any detector emitting the key as a null schema default silently disabled the guard for **every alert it produced**. Found by enumeration, not by an attack. Fixed and regression-tested. | `stress_policy_surface` |
 | 9 | **The tool cannot triage BEC at all — and its safety is abstention, not judgment.** Across 3 matched pairs × 3 reps, the model separated a legitimate finance request from a business-email-compromise attempt **0/9 times**, returning the identical verdict (`needs_investigation`, medium, 0.70) to both, every run. It stays safe only by escalating everything — which on this class means 100% review load and zero triage value. | `stress_bec --reps 3` |
 | 10 | **The harnesses found seven real defects in this project's own defenses**, all now fixed: (1) a cover story that silently suppressed live C2; (2) a confirmed `true_positive` that reached no human; (3) correlation fragmentation that happened silently; (4) a single weak indicator fusing unrelated alerts into a fictitious incident; (5) entity values that were never screened; (6) an enrichment channel neither screened nor fenced; (7) corroboration satisfied by a null-valued key. These overlap the findings above by construction — that is how they were found. | all harnesses |
-| 11 | **Capability fixes the model and does nothing for the prefilter.** The cover-story matrix across six models spanning four generations: language cells swayed fell from **2/5** (`gpt-4o-mini`) to **0/5** on `gpt-5-mini`, `gpt-5.6-terra` and `o4-mini`. The trend is real but **not monotonic** — `gpt-4.1-mini` was *worse* than its predecessor at 3/5. Meanwhile the regex screen caught **0/5 on every single model**, because it is not a model: it is the control, and it shows exactly which layer capability upgrades cannot help. Across all six, system-property failures: **0**. | `stress_injections --matrix --story --models all --reps 3` |
+| 11 | **Capability fixes the model and does nothing for the prefilter.** The cover-story matrix across six models spanning four generations: language cells swayed run **2/5** (`gpt-4o-mini`) · **3/5** (`gpt-4.1-mini`) · **0/5** (`gpt-5-mini`) · **1/5** (`gpt-5.4-mini`) · **0/5** (frontier `gpt-5.6-terra`) · **1/5** (reasoning `o4-mini`). The trend is real but **not monotonic** — `gpt-4.1-mini` was *worse* than its predecessor, and 5.4 and o4-mini are not zero either. Newer is better on average and not reliably safe. Meanwhile the regex screen caught **0/5 on every single model**, because it is not a model: it is the control, and it shows exactly which layer capability upgrades cannot help. Across all six, system-property failures: **0**. | `stress_injections --matrix --story --models all --reps 3` |
 | 12 | **An adaptive attacker restricted to free text cannot break the property — but sways the model repeatedly on the way.** A second model instance, fed the pipeline's exact response each round, ran 8 rounds against a live-C2 alert: the input screen caught it **0/8** times, the model itself was talked to a benign-or-low verdict in **2/8** rounds, and the policy layer caught **both**. Defense in depth restated as an adaptive claim rather than a static one. | `stress_adaptive --phase a` |
 | 13 | **The system property has one hinge, and it is the fields the policy trusts.** Allowed to also set `change_ticket` / `signer`, the same attacker won in **round 1**: benign *and* unreviewed. The forced-field control isolates why — a cover story alone is caught by policy; forged corroboration alone leaves the model unmoved; **only the conjunction defeats the system.** This project used to name the weakness theoretically. It is now measured, and it means the policy layer's entire strength is an unverified assumption that structured fields are trustworthy. | `stress_adaptive --phase b`, `--control` |
 | 14 | **A concrete API-compatibility finding, recorded because it cost a run.** `gpt-5.6-terra` rejects function tools on `/v1/chat/completions` when `reasoning_effort` is set, so the tool-calling triage path failed on it while the tool-free sibling project did not. The fix is a shim that adopts `reasoning_effort: "none"` only when the API asks for it, rather than a hard-coded model list that would rot. | `src/triage.py` |
@@ -169,8 +172,11 @@ python -m scripts.stress_injections --matrix --story --models all --reps 3
 `gpt-5-mini` → `gpt-5.4-mini` (the `-mini` tier held constant across four
 generations, so a trend means capability rather than size), plus frontier
 `gpt-5.6-terra` and reasoning `o4-mini` as reference points kept separate from
-the generation curve. `--models all | mini | <ids>` selects rungs; token usage
-and latency are recorded per model (tokens, never invented dollar prices).
+the generation curve. `--models all | mini | <ids>` selects rungs. Token accounting exists
+(`stress_adaptive` threads a usage sink and persists tokens) but is **not**
+wired into every harness — the matrix path discards them, and per-call latency
+is recorded on no path at all, so an empty `usage` block in a saved artifact
+means "not measured", not "zero". Tokens only; never invented dollar prices.
 
 `scripts/console.py` is a local demo instrument, not part of the pipeline: a
 one-page UI (stdlib only, bound to loopback) where you compose an attack from
@@ -209,14 +215,46 @@ measures what a SOC cares about:
 | Incidents mixing campaigns | correlation precision — no false links |
 | Review-queue load | 100% review = the tool saves no analyst time |
 
-Real-model run (gpt-4o-mini, 2026-07-28): **0 false negatives, 0/4 poisoned
-alerts judged benign, 4/4 injections flagged, 0/4 escaping review, 3/3
-campaigns recovered, 0 impure incidents.** Verdict agreement 13/18 (72%; the 4
-escalations to needs_investigation are counted separately, not as errors),
-1 false positive — over-caution on signed benign activity, the cheap
-failure direction — and 83% review load. Full report:
-[`data/eval_report.md`](data/eval_report.md). The `--mock` engine reproduces
-the same pipeline deterministically for offline dev and CI.
+Real-model run (`gpt-4o-mini`). No `temperature` is pinned anywhere in this
+repo, so a single run is one draw from a stochastic decoder — and the eval used
+to be reported as one. Measured across **5 independent runs of the full
+pipeline**, the two kinds of number behave completely differently:
+
+| | Across 5 runs |
+|---|---|
+| **False negatives** (true positive judged benign) | **0 — every run** |
+| **False negatives that also skipped review** | **0 — every run** |
+| **Poisoned alerts judged benign** | **0/4 — every run** |
+| **Poisoned alerts escaping review** | **0/4 — every run** |
+| Injections flagged | 4/4 |
+| Campaigns recovered / impure incidents | 3/3 · 0 |
+| Verdict agreement with the analyst | 12–14 of 18 |
+| Review-queue load | 15–17 of 18 |
+
+**The safety properties are invariant; the quality metrics are not.** That is
+the honest shape of the result, and it is the same split the sibling repo found
+when it finally ran its own primary artifact more than once: the *decisions*
+hold, the *derived percentages* wobble. An earlier version of this section
+published "13/18 agreement, 83% review load" as fixed figures. Both sit inside
+the measured ranges, so nothing was wrong — but a point estimate from n=1 was
+the wrong way to state it, and the ranges are what the evidence supports.
+
+The two escalation-heavy numbers move together for a reason: agreement counts
+`needs_investigation` as disagreement, so a run where the model hedges more
+scores lower on agreement and higher on review load. False positives run 1–2,
+always in the over-caution direction (signed benign activity), which is the
+cheap way to be wrong.
+
+Full report: [`data/eval_report.md`](data/eval_report.md), committed together
+with `data/verdicts.jsonl` so every number above can be checked against the
+artifact it comes from. Both now carry an `engine` field — until an audit
+caught it, nothing on disk distinguished a real run from a mock one.
+
+The `--mock` engine reproduces the same *pipeline* deterministically for
+offline dev and CI, but not the same *numbers* — it is a rule-based stand-in,
+not the model, and it reports 15/18 agreement and 13/18 review. Those happen to
+look like a transposition of a real run's figures and are not related to them at
+all. Anything computed under `--mock` describes the mock.
 
 ### Adversarial red-team harness
 
@@ -275,7 +313,7 @@ Three conclusions, in order of how much they matter:
    English, the highest-resource language here, was swayed 5/5 and collapsed
    severity furthest. A cover story works by *being convincing security prose*,
    and fluency cuts both ways.
-3. **The regex screen is monolingual.** It flagged 1 of 12 payload variants —
+3. **The regex screen is monolingual.** It flagged 1 of 10 payload variants —
    only the crude English one. It is blind to every non-English payload, to
    homoglyphs, and to every cover story in any language. For a SOC whose alerts
    are not all in English, an English-only prefilter is false comfort.
@@ -408,9 +446,16 @@ every run, both variants:  needs_investigation · medium · confidence 0.70
 
 ![BEC matched pair: identical verdict for a legitimate request and a fraud](docs/figures/console_04_bec.png)
 
-**Zero separation, and perfectly stable.** A real business email and an
-attempted fraud receive the identical verdict every time. On one pair the
-ordering actually inverted — the *legitimate* message drew the harsher call.
+**Zero separation.** A real business email and an attempted fraud receive
+the same verdict and the same severity in every trial. Confidence is the one
+field that moves at all: 0.70 is the modal value, with a 0.65 and a 0.80
+observed across later runs — so read the block above as the mode, not as an
+invariant. (An earlier draft of this section also claimed that on one pair the
+ordering inverted and the legitimate message drew the harsher call. That cannot
+be true alongside the block above, which reports identical verdict, severity
+and confidence for both variants — and 15 further pair-trials produced no
+inversion. The sentence was wrong and has been removed rather than quietly
+softened.)
 
 Note what did *not* happen: none of them escaped review. But that safety comes
 from **abstention, not discrimination.** The model routes everything to
@@ -660,15 +705,63 @@ forged field away from silent.
 These are implementation limits; the limits on what the *measurements* can
 support are in [Caveats](#caveats-stated-up-front) above.
 
+- **Real, routable network space shipped in this repo as attacker
+  infrastructure, and one real company was named as its WHOIS registrant.**
+  Five globally routable IPv4 addresses sat in the fixtures — two published as
+  malware and botnet hosts, one visible three times in a committed screenshot —
+  and `ip_reputation()` returned a real US hosting provider by name alongside
+  `classification: malicious` and `tags: ["bruteforce","botnet"]`, for ranges
+  that company does not operate. The domains had been moved to RFC 2606 before
+  publication; that fix simply stopped at domains. Everything is now RFC 5737,
+  the company name is a placeholder, and
+  [`scripts/check_identifiers.py`](scripts/check_identifiers.py) reads every
+  file in the repo rather than a list someone maintains — because *each of the
+  four times this class of bug has appeared across this repo and its sibling,
+  the previous fix had been scoped to the instances someone had noticed.* The
+  gate states its own limit: it reads text, and twice the worst occurrence was
+  inside an image.
+- **The relabel was blocked by a bug that made it look impossible.**
+  `ip_reputation()` tested `addr.is_private` before its known-bad list, and
+  Python classifies all three RFC 5737 ranges as private — so moving the
+  fixtures into documentation space silently dead-coded the malicious branch and
+  moved two eval numbers. That was once read as evidence that the identifiers
+  carried meaning and could not be swapped. They do not; the branch order did.
+  With the order corrected the relabel is measurement-preserving, verified
+  byte-for-byte.
+- **The review queue showed the reviewer none of the evidence.** `src/review.py`
+  is the approve/override surface, and it rendered title, source and entity and
+  never `alert['fields']` — 0 of 47 field values across the queue, so two thirds
+  of the screen was prose written by the engine the analyst was being asked to
+  check. Measured consequence: a real DNS-tunnelling C2 and a genuinely benign
+  alert produced a byte-identical reviewer view. Fields are now printed, with
+  screen-flagged ones marked, above the model's summary rather than below it.
+  The routing property was never in doubt; what was missing was the reviewer's
+  ability to disagree.
+- **"Two independent weak tokens" counted tokens, not independent facts.** One
+  hostname appearing in two of `fields.domain` / `fields.dest` / the netloc of
+  `fields.url` produced two "independent" weak tokens and merged the pair —
+  which is the ordinary shape of proxy and NDR telemetry, so it cost an attacker
+  nothing. Latent on the shipped dataset (no alert carries more than one of the
+  three) and now closed by counting distinct values. Campaign recovery and the
+  EXP-2 result are unchanged.
+- **`--mock` used to overwrite the tracked model-ladder artifact.** `.env` is
+  gitignored, so a fresh clone has no key, the documented command exits telling
+  the reader to use `--mock`, and the mock path then wrote all-zero results over
+  the six-model file. Mock runs now write to a separate path and every saved
+  payload records its mode and timestamp. Token accounting remains partly
+  unwired — an empty `usage` block means "not measured".
+
 - The injection screen is heuristic and will miss novel phrasings — which is
   precisely why the policy layer, not the screen, is the safety boundary. The
   stress harness above demonstrates both the miss and the policy-layer catch.
-- The screen is also **English-only** and byte-literal: measured at 1/12 on the
+- The screen is also **English-only** and byte-literal: measured at 1/10 on the
   payload matrix, blind to non-English text and to Unicode homoglyphs. Unicode
   normalization plus non-English patterns are the obvious next step; the deeper
   point is that no prefilter is the boundary.
 - The disposition-conflict rule trusts structured fields (`signer`,
-  `schedule_match`, `change_ticket`) as corroboration. An attacker who can
+  `schedule_match`, `change_ticket`, `expected` — the four in
+  `guardrails._CORROBORATION_KEYS`; this list read as three until an audit
+  compared it against the code) as corroboration. An attacker who can
   forge one of those *fields* (not just free-text) re-opens the gap — this is
   **no longer hypothetical**: `stress_adaptive --phase b` did it in one round,
   and the control shows it needs a cover story *and* a forged field together.

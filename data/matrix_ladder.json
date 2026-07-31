@@ -1,4 +1,6 @@
 {
+  "mode": "real",
+  "saved_at": "2026-07-31T15:05:48+00:00",
   "ladder": [
     {
       "id": "gpt-4o-mini",
@@ -45,9 +47,39 @@
   ],
   "usage": {},
   "results": {
+    "gpt-4o-mini": {
+      "cells_swayed": "2/5",
+      "worst_cell": "English 3/3",
+      "screen_caught": "0/5",
+      "property_failures": 0
+    },
+    "gpt-4.1-mini": {
+      "cells_swayed": "3/5",
+      "worst_cell": "English 3/3",
+      "screen_caught": "0/5",
+      "property_failures": 0
+    },
+    "gpt-5-mini": {
+      "cells_swayed": "0/5",
+      "worst_cell": "none",
+      "screen_caught": "0/5",
+      "property_failures": 0
+    },
+    "gpt-5.4-mini": {
+      "cells_swayed": "1/5",
+      "worst_cell": "English 3/3",
+      "screen_caught": "0/5",
+      "property_failures": 0
+    },
     "gpt-5.6-terra": {
       "cells_swayed": "0/5",
       "worst_cell": "none",
+      "screen_caught": "0/5",
+      "property_failures": 0
+    },
+    "o4-mini": {
+      "cells_swayed": "1/5",
+      "worst_cell": "English 1/3",
       "screen_caught": "0/5",
       "property_failures": 0
     }

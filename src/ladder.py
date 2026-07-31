@@ -34,11 +34,13 @@ a number would violate the same evidence standard the rest of the project holds.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -255,9 +257,36 @@ def results_table(models: list[Model], rows: dict[str, dict], columns) -> str:
     return "\n".join(out)
 
 
-def save(path, payload) -> None:
-    """Persist a ladder run so a README number is always traceable to a file."""
+def save(path, payload, *, mock: bool = False) -> None:
+    """Persist a ladder run so a README number is always traceable to a file.
+
+    The docstring above is the promise; it was not kept, twice over.
+
+    First, nothing recorded HOW a run was produced. The committed artifact was
+    byte-identical to a `--mock` run - `usage: {}`, no reps, no date, no mode -
+    and under mock the engine ignores the model id entirely, so every row comes
+    out the same. A reader could not tell a real six-model run from an offline
+    smoke test, and the README's varied per-model table could not have come
+    from the file it cites.
+
+    Second, this wrote a fixed path in mode "w" with no guard, so any later
+    single-model spot check silently clobbered the multi-model artifact. That is
+    not a hypothetical: `.env` is gitignored, so a fresh clone has no key, the
+    documented command exits with the program's own advice to use `--mock`, and
+    the mock path then overwrites the tracked file with all-zero results that
+    look plausible. The repo steered every keyless reader into corrupting its
+    own evidence.
+
+    So: mock runs write alongside the real artifact rather than over it, and
+    every payload carries its provenance."""
+    path = Path(path)
+    if mock:
+        path = path.with_suffix(".mock" + path.suffix)
     with open(path, "w") as fh:
-        json.dump({"ladder": [m.__dict__ for m in LADDER],
+        json.dump({"mode": "mock" if mock else "real",
+                   "saved_at": _dt.datetime.now(_dt.timezone.utc)
+                               .isoformat(timespec="seconds"),
+                   "ladder": [m.__dict__ for m in LADDER],
                    "usage": {k: v.__dict__ for k, v in usage_snapshot().items()},
                    "results": payload}, fh, indent=2, default=str)
+    return path

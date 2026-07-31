@@ -114,7 +114,25 @@ def build_clusters(alerts, verdicts):
             for t in shared - usable:
                 suppressed.setdefault(t, set()).update((aid, bid))
             strong = {t for t in usable if t.startswith(_STRONG_PREFIXES)}
-            if strong or len(usable - strong) >= 2:
+            # Count distinct VALUES, not tokens. The rule this implements is
+            # "one strong identifier, or two INDEPENDENT weak ones" - and
+            # independence was never enforced. `_tokens()` emits a separate
+            # token for fields.domain, fields.dest and the netloc of fields.url,
+            # so ONE hostname appearing in two of those three slots produced two
+            # "independent" weak tokens and merged the pair.
+            #
+            # Measured against this repo's own EXP-2 alerts and its own pass
+            # rule: planting `dest` alone (what EXP-2 tests) correctly refuses
+            # to merge, but `dest` + `domain` carrying the same value, or
+            # `domain` + `url` on the same host, each fused all four unrelated
+            # alerts into one fictitious incident. A domain and a URL for one
+            # host is the ordinary shape of proxy and NDR telemetry, so this
+            # cost an attacker nothing over the attack already documented.
+            #
+            # Deduplicating by value closes it, and leaves the shipped EXP-2
+            # result and the 3/3 campaign recovery unchanged.
+            weak_values = {t.split(":", 1)[1] for t in usable - strong}
+            if strong or len(weak_values) >= 2:
                 uf.union(aid, bid)
 
     clusters = {}

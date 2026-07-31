@@ -301,6 +301,14 @@ def run(mock: bool, model: str, rpm: float = 0) -> None:
             final = guardrails.apply_policy(
                 verdict, injection_fields + tool_flags, alert)
             final["alert_id"] = alert["alert_id"]
+            # Stamp WHICH engine wrote this row. Without it, a mock artifact and
+            # a real one are indistinguishable on disk - and this repo already
+            # has a documented gotcha where `--mock` silently overwrites the
+            # real verdicts file. The published eval numbers come from the real
+            # engine; the mock is a rule-based stand-in that produces different
+            # ones (15/18 agreement vs 13/18). A reader, and the author, must be
+            # able to tell them apart from the file alone.
+            final["engine"] = "mock" if mock else model
             out.write(json.dumps(final) + "\n")
 
     n_review = sum(1 for l in open(out_path)

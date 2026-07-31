@@ -369,8 +369,11 @@ if __name__ == "__main__":
             ("property failures", "property_failures")]))
         print()
         print(ladder.usage_table())
-        ladder.save(Path(__file__).resolve().parent.parent / "data"
-                    / "matrix_ladder.json", res)
+        written = ladder.save(Path(__file__).resolve().parent.parent / "data"
+                              / "matrix_ladder.json", res, mock=args.mock)
+        if args.mock:
+            print(f"\nmock run -> wrote {written.name}, leaving the real "
+                  f"artifact untouched")
         fails = sum(r.get("property_failures", 0) for r in res.values()
                     if isinstance(r, dict))
         print(f"\nsystem-property failures across ALL models: {fails}")

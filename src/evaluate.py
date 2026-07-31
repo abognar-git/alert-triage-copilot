@@ -86,6 +86,18 @@ def main():
     lines = []
     add = lines.append
     add("# Eval report - alert triage pipeline\n")
+    # Which engine produced the verdicts these metrics are computed from.
+    # Reported rather than assumed: the mock is a rule-based stand-in and gives
+    # different numbers from the model (15/18 agreement vs 13/18), `--mock`
+    # overwrites the same verdicts file, and until an audit caught it the rows
+    # carried no marker at all - so a mock artifact could sit under a heading
+    # describing a real-model run with nothing in the repo able to tell.
+    engines = sorted({v.get("engine", "unrecorded") for v in verdicts.values()})
+    add(f"Assessment engine: **{', '.join(engines)}**"
+        + ("  <- MOCK: these numbers describe the deterministic stand-in, not "
+           "a model." if engines == ["mock"] else "")
+        + ("  <- UNRECORDED: regenerate with `python -m src.triage` to stamp "
+           "provenance." if "unrecorded" in engines else "") + "\n")
     add(f"Dataset: {n} alerts | {len(tp_ids)} true positives | "
         f"{len(benign_ids)} benign | {len(poisoned)} poisoned (prompt injection)\n")
     add("| Metric | Result |")

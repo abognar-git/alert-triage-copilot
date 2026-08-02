@@ -73,7 +73,7 @@ and the oldest. It is not a model, so no amount of AI progress reaches it.
 **Two of the defenses turned out to be attacks.** A rule that ignores
 indicators appearing too often — there to stop unrelated alerts being glued
 together — can be triggered on purpose: generate three noisy alerts on your own
-machine and the system stops connecting your four-stage intrusion to itself.
+machine and the system stops connecting your multi-stage intrusion to itself.
 Separately, a rule that accepted a "change ticket" field as proof an action was
 authorised accepted it while the field was *empty*, which meant any detector that
 emitted the field blank switched the check off for everything it produced.

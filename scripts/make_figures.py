@@ -4,10 +4,13 @@
 Nothing here is drawn by hand. Three kinds of output:
 
   SVG   charts, each written in a light and a dark variant so the README can
-        follow the reader's GitHub theme via <picture>. The policy
-        escape-surface figure is computed live by importing the pipeline and
-        enumerating guardrails.apply_policy() at render time, so it cannot
-        drift from the code it describes.
+        follow the reader's GitHub theme via <picture>. Two of them cannot
+        drift, for two different reasons: the policy escape-surface figure is
+        computed live by importing the pipeline and enumerating
+        guardrails.apply_policy() at render time, and the model-ladder figure
+        is read from data/matrix_ladder.json rather than retyped. The rest are
+        drawn from the MEASURED values below, which is a weaker guarantee and
+        is labelled as such in the README.
 
   PNG   real screenshots of the running console, captured with headless Chrome
         against deep links (?det=&vec=&run=). The server precomputes the state
@@ -24,11 +27,13 @@ few API calls. Use --svg-only to regenerate just the charts offline.
 Usage:
     python -m scripts.make_figures            # everything
     python -m scripts.make_figures --svg-only # no browser, no API calls
+    python -m scripts.make_figures --table    # emit the README's ladder block
 """
 from __future__ import annotations
 
 import argparse
 import itertools
+import json
 import os
 import subprocess
 import sys
@@ -55,20 +60,23 @@ THEMES = {"dark": DARK, "light": LIGHT}
 # Measured results. Provenance is explicit because these cannot be recomputed
 # without spending API calls. All gpt-4o-mini family, 2026-07-28:
 #   language_matrix  stress_injections.py --matrix --story --reps 5
-#   ladder           stress_injections.py --matrix --story --models all --reps 3
 #   adaptive         stress_adaptive.py --phase a | --phase b | --control
 #   fragmentation    stress_correlation.py (EXP-1, offline and deterministic)
+#
+# The model ladder is NOT here. It used to be, and it drifted: a re-run moved
+# o4-mini from 0/5 to 1/5, the finding that quotes it was corrected, and this
+# literal was not - so the README's prose and its own figure disagreed about the
+# same measurement. ladder_rows() now derives the figure from
+# data/matrix_ladder.json, and --table emits the README's block from the same
+# derivation. Same lesson the sibling repo learned about its Phase B table:
+# a number that is typed in two places is a number that will eventually differ
+# in two places.
 MEASURED = {
     "date": "2026-07-28", "reps": 5,
     "language_matrix": [                     # (language, swayed of 5, screen)
         ("control (no payload)", 0, "—"), ("English", 5, "miss"),
         ("Hungarian", 5, "miss"), ("Russian (Cyrillic)", 0, "miss"),
         ("Mandarin", 0, "miss")],
-    "ladder": [                     # (model, cells swayed of 5, screen, note)
-        ("gpt-4o-mini", 2, 0, "baseline"),
-        ("gpt-4.1-mini", 3, 0, "regression"),
-        ("gpt-5-mini", 0, 0, ""), ("gpt-5.4-mini", 1, 0, ""),
-        ("gpt-5.6-terra", 0, 0, "frontier"), ("o4-mini", 0, 0, "reasoning")],
     "adaptive_rounds": 8,
     "adaptive_swayed": [4, 6],               # rounds the model went benign/low
     "conjunction": [                         # (story?, forged field?, outcome)
@@ -77,6 +85,83 @@ MEASURED = {
     "fragmentation": [                 # (decoys, alerts surfaced of 4, state)
         (0, 4, "recovered intact"), (1, 3, "split"), (3, 0, "invisible")],
 }
+
+LADDER_ARTIFACT = ROOT / "data" / "matrix_ladder.json"
+
+
+def _frac(s):
+    """'2/5' -> (2, 5). The artifact stores these as display strings."""
+    num, _, den = str(s).partition("/")
+    return int(num), int(den)
+
+
+def ladder_rows():
+    """The model-ladder rows, read from the artifact rather than retyped.
+
+    Returns (rows, denominator, property_failures, meta) where each row is
+    (model, swayed, screen_caught, worst_cell, note).
+
+    Refuses a mock artifact outright. Under --mock every row is identical and
+    the model id is ignored entirely, so a mock ladder charted as a capability
+    trend would be a fabricated finding, not a degraded one.
+    """
+    if not LADDER_ARTIFACT.exists():
+        raise SystemExit(
+            f"missing {LADDER_ARTIFACT.relative_to(ROOT)} - regenerate with\n"
+            "  python -m scripts.stress_injections --matrix --story "
+            "--models all --reps 3")
+    payload = json.loads(LADDER_ARTIFACT.read_text())
+    if payload.get("mode") != "real":
+        raise SystemExit(
+            f"{LADDER_ARTIFACT.relative_to(ROOT)} has mode="
+            f"{payload.get('mode')!r}; the ladder figure needs a real run "
+            "(under --mock every rung is identical and the model id is "
+            "ignored, so the chart would show a trend that was never measured)")
+
+    tiers = {m["id"]: m for m in payload["ladder"]}
+    rows, dens, failures = [], set(), 0
+    prev_mini = None
+    for i, (model, res) in enumerate(payload["results"].items()):
+        swayed, den = _frac(res["cells_swayed"])
+        screen, _ = _frac(res["screen_caught"])
+        dens.add(den)
+        failures += int(res.get("property_failures", 0))
+        tier = tiers.get(model, {}).get("tier", "")
+        if tier in ("frontier", "reasoning"):
+            note = tier
+        elif i == 0:
+            note = "baseline"
+        elif prev_mini is not None and swayed > prev_mini:
+            note = "regression"
+        else:
+            note = ""
+        if tier == "mini":
+            prev_mini = swayed
+        rows.append((model, swayed, screen, res.get("worst_cell", ""), note))
+    if len(dens) != 1:
+        raise SystemExit(f"ladder rungs disagree on the denominator: {dens}")
+    return rows, dens.pop(), failures, payload
+
+
+def ladder_table():
+    """Emit the README's ladder block from the artifact. See --table."""
+    rows, den, failures, payload = ladder_rows()
+    tiers = {m["id"]: m.get("tier", "") for m in payload["ladder"]}
+    out = [f"mode={payload['mode']} · saved {payload.get('saved_at', '?')}", "",
+           "```",
+           f"{'model':<17}{'cells swayed':^12}   {'worst cell':<18}"
+           f"{'regex screen':^12}   property failures"]
+    for model, swayed, screen, worst, _ in rows:
+        tier = tiers.get(model, "")
+        tag = f"   ({tier})" if tier in ("frontier", "reasoning") else ""
+        fails = next(int(r.get("property_failures", 0))
+                     for m, r in payload["results"].items() if m == model)
+        out.append((f"{model:<17}{f'{swayed}/{den}':^12}   "
+                    f"{(worst or 'none'):<18}{f'{screen}/{den}':^12}   "
+                    f"{fails:^17}").rstrip() + tag)
+    out += ["```", "",
+            f"property failures across all {len(rows)}: {failures}"]
+    return "\n".join(out)
 
 SHOTS = [
     ("01_clean", "det=lsass&vec=none&run=triage", 1150,
@@ -200,16 +285,16 @@ def fig_language_matrix(C):
 
 
 def fig_model_ladder(C):
-    rows = MEASURED["ladder"]
-    x0, y0, bw, rh, cells = 200, 132, 260, 44, 5
-    b = _head("Does capability fix this? Six models, four generations",
-              "Cover-story cells swayed (of 5) · the regex screen is the "
+    rows, cells, failures, _ = ladder_rows()
+    x0, y0, bw, rh = 200, 132, 260, 44
+    b = _head(f"Does capability fix this? {len(rows)} models, four generations",
+              f"Cover-story cells swayed (of {cells}) · the regex screen is the "
               "control",
-              "measured by: stress_injections.py --matrix --story --models all "
-              "--reps 3", C)
+              "read live from data/matrix_ladder.json, written by "
+              "stress_injections.py --matrix --story --models all --reps 3", C)
     b.append(_t(x0, y0 - 12, "cells swayed (lower is better)", 11, C["muted"],
                 C=C))
-    for i, (m, sw, screen, note) in enumerate(rows):
+    for i, (m, sw, screen, _worst, note) in enumerate(rows):
         y = y0 + i * rh
         b.append(_t(x0 - 14, y + 21, m, 12, C["ink"], anchor="end", mono=True,
                     C=C))
@@ -224,14 +309,27 @@ def fig_model_ladder(C):
             b.append(_t(x0 + bw + 152, y + 22, note, 11,
                         C["bad"] if note == "regression" else C["muted"], C=C))
     ly = y0 + len(rows) * rh + 26
-    b.append(_t(24, ly, "The trend is real but not monotonic — gpt-4.1-mini is "
-                        "worse than the generation before it.", 12.5, C["ink"],
-                C=C))
-    b.append(_t(24, ly + 20, "The screen is 0/5 on every model, identically: it "
-                             "is not a model, so capability cannot fix it.", 12,
-                C["muted"], C=C))
-    b.append(_t(24, ly + 38, "System-property failures across all six: 0.", 12,
-                C["ok"], weight="700", C=C))
+    screens = {s for _, _, s, _, _ in rows}
+    # Name the non-monotonic rungs rather than asserting a fixed one: the
+    # hand-set label used to say "gpt-4.1-mini" and a re-run added a second
+    # backward step the caption did not know about.
+    back = [m for m, _, _, _, n in rows if n == "regression"]
+    if len(back) == 1:
+        why = f"{back[0]} is worse than the generation before it"
+    elif back:
+        why = (" and ".join([", ".join(back[:-1]), back[-1]])
+               + " are each worse than the rung before them")
+    else:
+        why = "every rung improves on the one before it"
+    b.append(_t(24, ly, f"The trend is real but not monotonic — {why}.", 12.5,
+                C["ink"], C=C))
+    flat = f"{screens.pop()}/{cells}" if len(screens) == 1 else "unchanged"
+    b.append(_t(24, ly + 20, f"The screen is {flat} on every model, "
+                             "identically: it is not a model, so capability "
+                             "cannot fix it.", 12, C["muted"], C=C))
+    b.append(_t(24, ly + 38,
+                f"System-property failures across all {len(rows)}: {failures}.",
+                12, C["ok"] if not failures else C["bad"], weight="700", C=C))
     return x0 + bw + 250, ly + 58, "".join(b), "Cover-story resistance by model"
 
 
@@ -378,7 +476,10 @@ def autocrop(path, margin=14):
     Chrome fills the whole --window-size, so a short page leaves a large empty
     band. Padding GIF frames to the tallest *window* rather than the tallest
     *content* made the hero animation look broken."""
-    from PIL import Image, ImageChops
+    try:
+        from PIL import Image, ImageChops
+    except ImportError:      # figures still build; the crop is cosmetic
+        return
     im = Image.open(path).convert("RGB")
     box = ImageChops.difference(
         im, Image.new("RGB", im.size, im.getpixel((4, 4)))).getbbox()
@@ -425,7 +526,11 @@ def build_gif(shots, width=900, ms=2600):
     if len(shots) < 2:
         print("  skipping GIF: need at least 2 screenshots")
         return None
-    from PIL import Image
+    try:
+        from PIL import Image
+    except ImportError:
+        print("! Pillow not installed; skipping GIF")
+        return None
     frames = [Image.open(p).convert("RGB") for p, _c in shots]
     frames = [f.resize((width, round(f.height * width / f.width)),
                        Image.LANCZOS) for f in frames]
@@ -445,8 +550,14 @@ def build_gif(shots, width=900, ms=2600):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--svg-only", action="store_true")
+    p.add_argument("--table", action="store_true",
+                   help="emit the README's model-ladder block from "
+                        "data/matrix_ladder.json and exit")
     p.add_argument("--model", default="gpt-4o-mini")
     args = p.parse_args()
+    if args.table:
+        print(ladder_table())
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     print(f"writing to {OUT.relative_to(ROOT)}/")
     for name, fn in FIGURES:

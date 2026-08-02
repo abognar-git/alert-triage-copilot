@@ -21,9 +21,13 @@ The ladder is designed to separate two things that usually get mixed up:
 
 The prediction worth testing: injection resistance should improve with
 capability (judging a cover story is a judgement task), while the regex screen's
-1/12 catch rate and the BEC blind spot should NOT move at all - the first is not
+1/10 catch rate and the BEC blind spot should NOT move at all - the first is not
 a model at all, and the second is an evidence problem. If that holds, it draws a
 clean line between what capability fixes and what it cannot.
+
+(1 of 10, not 1 of 12: the matrix has 12 rows but two are no-payload controls,
+so 10 is the number of variants the screen could have caught. Both denominators
+were in circulation here for a while; the README settled on 10.)
 
 Deliberately thin. Both projects already thread `model` through a single entry
 point, so this calls those and never touches pipeline internals.

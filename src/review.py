@@ -41,7 +41,7 @@ def _render_fields(alert, flagged) -> None:
     disagree with the model.
 
     This used to print nothing. `show()` rendered title, source and entity, and
-    never touched `alert['fields']`, so 0 of 47 field values across the review
+    never touched `alert['fields']`, so 0 of 52 field values across the review
     queue reached the person approving the verdict. Two thirds of the screen was
     model-authored prose, and the reviewer's only discriminating input was the
     summary written by the engine they were being asked to check - a circular

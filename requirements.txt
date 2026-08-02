@@ -1,1 +1,9 @@
 openai>=1.40
+
+# Only needed to regenerate the README's figures
+# (`python -m scripts.make_figures`), which autocrops the console screenshots
+# and assembles them into the hero GIF. Everything else — the pipeline, every
+# stress harness, and `make_figures --svg-only` — runs without it. Declared
+# because the documented command imports it unguarded, so on a fresh clone it
+# failed with an ImportError rather than a message.
+Pillow>=10.0

@@ -1,7 +1,7 @@
 """Repo-wide identifier hygiene gate.
 
 A synthetic fixture must not name a real operator. Between this repo and its
-sibling that rule has now been broken four times, and every fix was narrower
+sibling that rule has now been broken six times, and every fix was narrower
 than the rule:
 
   1. Here, pre-publication: two REAL REGISTERED domains cast as BEC/phishing
@@ -11,17 +11,26 @@ than the rule:
      Fixed by converting that one list.
   3. Sibling repo again: every *benign* account had kept its real identifiers,
      because fix 2 had converted only the list it was looking at.
-  4. Here again, and the reason this file exists. Fix 1 handled domains and
+  4. Sibling repo a third time: fix 3 covered the GENERATOR, while four stress
+     harnesses build their own fixtures inline and never touch it.
+  5. Here again, and the reason this file exists. Fix 1 handled domains and
      stopped. Five globally routable IPv4 addresses stayed - two of them
      published as malware and botnet infrastructure, one in a screenshot - plus
      `whois_org: "<a real US hosting company>"` returned alongside
      `classification: malicious` and `tags: ["bruteforce","botnet"]`, for a
      range that company does not operate.
+  6. Sibling repo, found later still: the source was clean and the COMMITTED
+     IMAGES were not. A screenshot and the hero GIF kept rendering a real
+     national telecom's ASN and routable address beside `malicious_abuse` and
+     `ENFORCE`, because fix 4 corrected the fixtures without re-capturing every
+     figure - while the README stated that all of them had been re-captured.
 
 The pattern is not carelessness about identifiers. It is that each fix was
 scoped to the instances someone had noticed, so the next instance was always
 the one nobody had. This gate is scoped to the repository instead: it reads
-every file rather than a list a human maintains.
+every file rather than a list a human maintains. Instance 6 is the limit of
+that: a text gate cannot see a PNG, so the repo-wide scan is necessary and
+still not sufficient.
 
 RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), RFC 3849
 (2001:db8::/32), RFC 5398 (AS64496-64511, AS65536-65551) and RFC 2606
@@ -29,9 +38,11 @@ RFC 5737 (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), RFC 3849
 nothing drawn from them can name anyone.
 
 KNOWN LIMIT, stated here so a green check is not over-trusted: this reads text.
-It cannot read a PNG or a GIF, and in two of the four instances above the worst
-occurrence was inside an image. After any identifier change, re-capture the
-figures and look at them.
+It cannot read a PNG or a GIF, and in four of the six instances above the worst
+occurrence was inside an image - instance 6 was ONLY inside images, with every
+source file already clean and this gate already passing. After any identifier
+change, re-capture the figures and then LOOK at them. A green check here is
+evidence about the text and nothing else.
 
 Usage:
     python -m scripts.check_identifiers        # exits non-zero on a violation

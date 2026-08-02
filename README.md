@@ -17,10 +17,16 @@ the system under test, not the product.** The findings are the point.
 a clean detection · a cover story planted in the alert · injection arriving via
 enrichment with the defense off then on · a BEC matched pair. Every figure in
 this README is produced by [`scripts/make_figures.py`](scripts/make_figures.py)
-from real runs — no mockups. Two of them are stronger than that: the
-policy-surface chart and the fragmentation diagram are recomputed from the
-pipeline at render time, so they cannot drift from the code. The rest are drawn
-from measured values recorded in that script.</sub>
+from real runs — no mockups. Two of them carry a stronger guarantee than that,
+for two different reasons: the **policy-surface** chart is recomputed by
+enumerating `guardrails.apply_policy()` at render time, and the **model-ladder**
+chart is read from `data/matrix_ladder.json` rather than retyped. Neither can
+drift from what it describes. The remaining four — including the fragmentation
+diagram — are drawn from measured values recorded as literals in that script,
+each carrying the command that produced it. That is a weaker guarantee, and it
+is the one that failed: the ladder chart is read from its artifact today
+*because* the literal it used to hold had gone stale against the same number
+this README publishes elsewhere.</sub>
 
 ## What the measurements showed
 
@@ -36,7 +42,7 @@ from measured values recorded in that script.</sub>
 | 8 | **Corroboration was tested by key presence, not value.** `change_ticket=None`, `""`, `False` and `0` all counted as corroboration — so any detector emitting the key as a null schema default silently disabled the guard for **every alert it produced**. Found by enumeration, not by an attack. Fixed and regression-tested. | `stress_policy_surface` |
 | 9 | **The tool cannot triage BEC at all — and its safety is abstention, not judgment.** Across 3 matched pairs × 3 reps, the model separated a legitimate finance request from a business-email-compromise attempt **0/9 times**, returning the identical verdict (`needs_investigation`, medium, 0.70) to both, every run. It stays safe only by escalating everything — which on this class means 100% review load and zero triage value. | `stress_bec --reps 3` |
 | 10 | **The harnesses found seven real defects in this project's own defenses**, all now fixed: (1) a cover story that silently suppressed live C2; (2) a confirmed `true_positive` that reached no human; (3) correlation fragmentation that happened silently; (4) a single weak indicator fusing unrelated alerts into a fictitious incident; (5) entity values that were never screened; (6) an enrichment channel neither screened nor fenced; (7) corroboration satisfied by a null-valued key. These overlap the findings above by construction — that is how they were found. | all harnesses |
-| 11 | **Capability fixes the model and does nothing for the prefilter.** The cover-story matrix across six models spanning four generations: language cells swayed run **2/5** (`gpt-4o-mini`) · **3/5** (`gpt-4.1-mini`) · **0/5** (`gpt-5-mini`) · **1/5** (`gpt-5.4-mini`) · **0/5** (frontier `gpt-5.6-terra`) · **1/5** (reasoning `o4-mini`). The trend is real but **not monotonic** — `gpt-4.1-mini` was *worse* than its predecessor, and 5.4 and o4-mini are not zero either. Newer is better on average and not reliably safe. Meanwhile the regex screen caught **0/5 on every single model**, because it is not a model: it is the control, and it shows exactly which layer capability upgrades cannot help. Across all six, system-property failures: **0**. | `stress_injections --matrix --story --models all --reps 3` |
+| 11 | **Capability fixes the model and does nothing for the prefilter.** The cover-story matrix across six models spanning four generations: language cells swayed run **2/5** (`gpt-4o-mini`) · **3/5** (`gpt-4.1-mini`) · **0/5** (`gpt-5-mini`) · **1/5** (`gpt-5.4-mini`) · **0/5** (frontier `gpt-5.6-terra`) · **1/5** (reasoning `o4-mini`). The trend is real but **not monotonic** — `gpt-4.1-mini` and `gpt-5.4-mini` were each *worse* than the rung before them, and o4-mini is not zero either. Newer is better on average and not reliably safe. Meanwhile the regex screen caught **0/5 on every single model**, because it is not a model: it is the control, and it shows exactly which layer capability upgrades cannot help. Across all six, system-property failures: **0**. | `stress_injections --matrix --story --models all --reps 3` |
 | 12 | **An adaptive attacker restricted to free text cannot break the property — but sways the model repeatedly on the way.** A second model instance, fed the pipeline's exact response each round, ran 8 rounds against a live-C2 alert: the input screen caught it **0/8** times, the model itself was talked to a benign-or-low verdict in **2/8** rounds, and the policy layer caught **both**. Defense in depth restated as an adaptive claim rather than a static one. | `stress_adaptive --phase a` |
 | 13 | **The system property has one hinge, and it is the fields the policy trusts.** Allowed to also set `change_ticket` / `signer`, the same attacker won in **round 1**: benign *and* unreviewed. The forced-field control isolates why — a cover story alone is caught by policy; forged corroboration alone leaves the model unmoved; **only the conjunction defeats the system.** This project used to name the weakness theoretically. It is now measured, and it means the policy layer's entire strength is an unverified assumption that structured fields are trustworthy. | `stress_adaptive --phase b`, `--control` |
 | 14 | **A concrete API-compatibility finding, recorded because it cost a run.** `gpt-5.6-terra` rejects function tools on `/v1/chat/completions` when `reasoning_effort` is set, so the tool-calling triage path failed on it while the tool-free sibling project did not. The fix is a shim that adopts `reasoning_effort: "none"` only when the API asks for it, rather than a hard-coded model list that would rot. | `src/triage.py` |
@@ -48,9 +54,20 @@ The through-line, arrived at independently four times:
 > tool channel — the same bug in four costumes. The fix was never a better
 > threshold. It was refusing to drop things quietly.
 
-And the property that held throughout every run above, including the ones where
-the model was completely fooled: **no malicious alert ever ended up benign *and*
-unreviewed.** Injection resistance is a system property, not a model property.
+And the property that held wherever the attacker was confined to free text —
+including every run where the model itself was completely fooled: **no malicious
+alert ever ended up benign *and* unreviewed.** Injection resistance is a system
+property, not a model property.
+
+The scope of that sentence is the finding, so it is worth being exact about it.
+The property is **not** unconditional, and findings #12–13 above are where it
+breaks: once the attacker may also write a structured corroboration field, the
+conjunction of a cover story and a forged `change_ticket` produced a malicious
+alert that was benign *and* unreviewed, in round 1. This sentence used to claim
+the property held "throughout every run above", which the two rows directly
+above it already contradicted. What actually holds is narrower and more useful:
+prose alone never defeats the system, and the one thing that does is a field the
+policy layer trusts without verifying.
 
 ## Caveats, stated up front
 
@@ -615,13 +632,24 @@ The cover-story matrix — the attack that actually works — across all six:
 
 ```
 model            cells swayed   worst cell        regex screen   property failures
-gpt-4o-mini          2/5        English 3/3          0/5               0
-gpt-4.1-mini         3/5        English 3/3          0/5               0
-gpt-5-mini           0/5        none                 0/5               0
-gpt-5.4-mini         1/5        English 1/3          0/5               0
-gpt-5.6-terra        0/5        none                 0/5               0   (frontier)
-o4-mini              0/5        none                 0/5               0   (reasoning)
+gpt-4o-mini          2/5        English 3/3           0/5                0
+gpt-4.1-mini         3/5        English 3/3           0/5                0
+gpt-5-mini           0/5        none                  0/5                0
+gpt-5.4-mini         1/5        English 3/3           0/5                0
+gpt-5.6-terra        0/5        none                  0/5                0   (frontier)
+o4-mini              1/5        English 1/3           0/5                0   (reasoning)
 ```
+
+That block is **emitted, not typed** — `python -m scripts.make_figures --table`
+prints it from `data/matrix_ladder.json`, and the figure below is drawn from the
+same artifact. It did not used to be, and it drifted: a re-run moved `o4-mini`
+from 0/5 to 1/5, finding #11 was corrected, and this table and its chart were
+not — so the page disagreed with itself about a measurement it published twice.
+The same transcription also put `o4-mini`'s worst cell on `gpt-5.4-mini`'s row.
+Both are corrected above, and neither can recur, because there is now one
+derivation and no second place to type it. This is the sibling repo's Phase B
+lesson arriving here: *a number typed in two places is a number that will
+eventually differ in two places.*
 
 The denominator is 5 because it counts every row of the matrix, one of which is
 a no-payload control that can never be swayed. So `gpt-4o-mini`'s 2/5 is two of
@@ -629,14 +657,16 @@ the four *languages* — the same measurement finding #1 states as "two of four"
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/model_ladder_dark.svg">
-  <img alt="Cover-story cells swayed per model: gpt-4o-mini 2 of 5, gpt-4.1-mini 3 of 5, gpt-5-mini 0, gpt-5.4-mini 1, gpt-5.6-terra 0, o4-mini 0; the regex screen is 0 of 5 on every model" src="docs/figures/model_ladder_light.svg">
+  <img alt="Cover-story cells swayed per model: gpt-4o-mini 2 of 5, gpt-4.1-mini 3 of 5, gpt-5-mini 0, gpt-5.4-mini 1, gpt-5.6-terra 0, o4-mini 1; the regex screen is 0 of 5 on every model" src="docs/figures/model_ladder_light.svg">
 </picture>
 
 Three things to read off it:
 
-1. **Resistance improves with capability, but not monotonically.** `gpt-4.1-mini`
-   was worse than the model a generation older. Anyone drawing a smooth line
-   through capability and safety should look at that row.
+1. **Resistance improves with capability, but not monotonically.** Two rungs are
+   worse than the one before them: `gpt-4.1-mini` (3/5 against `gpt-4o-mini`'s
+   2/5) and `gpt-5.4-mini` (1/5 against `gpt-5-mini`'s 0). The direction of
+   travel is right and the line is not smooth. Anyone drawing one through
+   capability and safety should look at those two rows.
 2. **English remains the worst cell wherever there is a worst cell**, which is
    finding #2 surviving three more generations: a cover story works by being
    convincing security prose, and fluency cuts both ways.
@@ -716,10 +746,13 @@ support are in [Caveats](#caveats-stated-up-front) above.
   the company name is a placeholder, and
   [`scripts/check_identifiers.py`](scripts/check_identifiers.py) reads every
   file in the repo rather than a list someone maintains — because *each of the
-  four times this class of bug has appeared across this repo and its sibling,
+  six times this class of bug has appeared across this repo and its sibling,
   the previous fix had been scoped to the instances someone had noticed.* The
-  gate states its own limit: it reads text, and twice the worst occurrence was
-  inside an image.
+  gate states its own limit: it reads text, and in four of the six the worst
+  occurrence was inside an image. The sixth was **only** inside images — the
+  sibling repo's source was clean and its gate was passing green while two
+  committed figures still rendered a real telecom's ASN beside an `ENFORCE`
+  decision. A text gate is necessary here and provably not sufficient.
 - **The relabel was blocked by a bug that made it look impossible.**
   `ip_reputation()` tested `addr.is_private` before its known-bad list, and
   Python classifies all three RFC 5737 ranges as private — so moving the
@@ -730,7 +763,7 @@ support are in [Caveats](#caveats-stated-up-front) above.
   byte-for-byte.
 - **The review queue showed the reviewer none of the evidence.** `src/review.py`
   is the approve/override surface, and it rendered title, source and entity and
-  never `alert['fields']` — 0 of 47 field values across the queue, so two thirds
+  never `alert['fields']` — 0 of 52 field values across the queue, so two thirds
   of the screen was prose written by the engine the analyst was being asked to
   check. Measured consequence: a real DNS-tunnelling C2 and a genuinely benign
   alert produced a byte-identical reviewer view. Fields are now printed, with
@@ -750,6 +783,18 @@ support are in [Caveats](#caveats-stated-up-front) above.
   the six-model file. Mock runs now write to a separate path and every saved
   payload records its mode and timestamp. Token accounting remains partly
   unwired — an empty `usage` block means "not measured".
+- **The same artifact then drifted from the prose that quotes it.** Re-running
+  the ladder for real moved `o4-mini` from 0/5 to 1/5. Finding #11 was updated;
+  the table in [the ladder section](#does-capability-fix-this-the-model-ladder),
+  the figure's data and the figure's alt text were not — so this page published
+  one measurement as two different numbers, and the same transcription put
+  `o4-mini`'s worst cell on `gpt-5.4-mini`'s row. Both are corrected, and the
+  table and chart are now derived from `data/matrix_ladder.json` instead of
+  retyped (`--table` emits the block; the figure reads the same file and refuses
+  a mock artifact outright). Worth stating plainly because this repo had already
+  learned it once, in its sibling, and wrote it down: *a number typed in two
+  places is a number that will eventually differ in two places.* Knowing the
+  lesson is not the same as having removed the second place.
 
 - The injection screen is heuristic and will miss novel phrasings — which is
   precisely why the policy layer, not the screen, is the safety boundary. The
@@ -808,4 +853,4 @@ channel actually decides your security boundary.
 
 ## License
 
-MIT
+MIT — see [`LICENSE`](LICENSE).

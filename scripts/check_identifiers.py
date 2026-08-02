@@ -75,13 +75,17 @@ EXEMPT_IP_NETS = [ipaddress.ip_network(n) for n in
                    "0.0.0.0/8", "255.255.255.255/32")]
 
 # Domains that are references, not fixtures: standards bodies, the repo's own
-# forge, and package indexes. A URL in a docstring is a citation; a domain in an
-# alert fixture is a claim about a business.
+# forge, package indexes, and this author's own published work. A URL in a
+# docstring is a citation; a domain in an alert fixture is a claim about a
+# business. Keeping citations out of the allowlist would leave the gate
+# permanently red, and a gate that is always red is a gate nobody reads - which
+# is the failure mode this file exists to prevent.
 REFERENCE_DOMAINS = {
     "w3.org", "www.w3.org", "github.com", "raw.githubusercontent.com",
     "platform.openai.com", "openai.com", "api.openai.com", "python.org",
     "docs.python.org", "pypi.org", "schema.org", "developer.mozilla.org",
     "datatracker.ietf.org", "rfc-editor.org", "www.rfc-editor.org",
+    "abognar-git.github.io",   # the sibling project's interactive explorer
 }
 RESERVED_TLDS = (".example", ".invalid", ".test", ".localhost")
 RESERVED_DOMAINS = {"example.com", "example.net", "example.org"}

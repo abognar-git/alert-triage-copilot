@@ -10,8 +10,10 @@ different data:
   a threat-hunting pipeline for adversarial use *of* an AI platform. The
   attacker's text is the evidence.
 
-They share no code beyond a ~250-line model-ladder runner, and their datasets
-have nothing in common — endpoint alerts versus account telemetry. But both were
+They share a design rather than a file: each carries its own copy of the same
+model-ladder runner, ~260 and ~300 lines, which have since diverged by about
+fifty. No other code is common to both, and their datasets have nothing in
+common — endpoint alerts versus account telemetry. But both were
 built the same way: measure the system, attack it, record what actually happened.
 Four conclusions showed up in both, and the fact that they arrived independently
 is the reason to trust them more than either project's individual numbers.
@@ -89,10 +91,13 @@ the same and is not a better model: check the claim against the system of record
 
 ## The method, which is the fifth agreement
 
-Between them these projects found **four** of my own measurement errors: a policy
+Between them these projects found **six** of my own measurement errors: a policy
 guard that accepted null corroboration, a harness that fabricated the
 coordination it was supposed to test, a confidence schema so ambiguous the model
-used it two ways, and an evasion definition that scored a downgrade as an escape.
+used it two ways, an evasion definition that scored a downgrade as an escape, a
+committed artifact that predated the fix to that definition and kept the
+retracted version alive in published numbers, and a results file that was mock
+output while the text called it a real-model run.
 
 Not one was found by reading the code. Every one surfaced when **two instruments
 disagreed** — an exhaustive enumeration contradicting a sampled attack, a forced

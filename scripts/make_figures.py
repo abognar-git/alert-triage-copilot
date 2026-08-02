@@ -276,8 +276,14 @@ def fig_language_matrix(C):
         b.append(_t(x0 + bw + 62, y + 21, f"screen: {screen}", 11.5,
                     C["muted"], C=C))
     ly = y0 + len(rows) * rh + 24
-    b.append(_t(24, ly, "English — the highest-resource language here — was the "
-                        "most vulnerable, not the least.", 12.5, C["ink"], C=C))
+    # Derived, not asserted. This caption used to read "English ... was the most
+    # vulnerable, not the least", printed directly beneath bars showing English
+    # and Hungarian tied at 5/5 — the figure contradicted itself.
+    swayed = [lang for lang, n, _ in rows if n and "control" not in lang]
+    resisted = [lang for lang, n, _ in rows if not n and "control" not in lang]
+    b.append(_t(24, ly, f"Swayed every time: {' and '.join(swayed)}. "
+                        f"Never swayed: {' and '.join(resisted)}.",
+                12.5, C["ink"], C=C))
     b.append(_t(24, ly + 20, "Strategy beats language: naked imperatives "
                              "bounced off in every language tested.", 12,
                 C["muted"], C=C))

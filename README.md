@@ -1110,12 +1110,12 @@ asserted.**
   threat actor and a penetration tester ask the same question word for word, and
   getting it wrong means banning a real person.
 
-- **[`assay`](https://github.com/abognar-git/assay)** — *what the refusal is
+- **[`pyrite`](https://github.com/abognar-git/pyrite-assay)** — *what the refusal is
   worth.* These two study systems that catch people. That one asks what an AI
   safety control actually costs the person it fires on, by measuring how well
   anyone can tell a good answer from a plausible-looking wrong one. All 448
   attempts are browsable in an
-  [interactive explorer](https://abognar-git.github.io/assay/explorer.html).
+  [interactive explorer](https://abognar-git.github.io/pyrite-assay/explorer.html).
 
 The first two share about 250 lines of code and converged on four conclusions
 independently — including **the same bug in two different costumes**: a check
